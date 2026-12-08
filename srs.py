@@ -1,4 +1,5 @@
 from flask import Flask, request, send_from_directory, render_template, redirect, url_for, make_response
+from werkzeug.utils import secure_filename
 from datetime import datetime, timedelta
 from plyer import notification
 import sched, time, threading
@@ -64,22 +65,35 @@ def message():
 def upload_file():
     if 'file' not in request.files:
         return 'No file part', 400
-    
+
     file:str = request.files['file']
-    filepath:str = os.path.join(UPLOAD_FOLDER, file.filename)
+    filename = secure_filename(file.filename)
+    if not filename:
+        return 'Invalid file name', 400
+    filepath = os.path.abspath(os.path.join(UPLOAD_FOLDER, filename))
+    upload_root = os.path.abspath(UPLOAD_FOLDER)
+    if os.path.commonpath([upload_root, filepath]) != upload_root:
+        return 'Invalid file path', 400
     file.save(filepath)
     threading.Thread(target=auto_deleter_handler, daemon=True, args=(filepath, )).start()
     return "200"
 
 @app.route('/download/<filename>')
 def download_file(filename):
-    filepath:str = os.path.join(UPLOAD_FOLDER, filename)
+    filename = secure_filename(filename)
+    if not filename:
+        return 'Invalid file name', 400
     return send_from_directory(UPLOAD_FOLDER, filename, as_attachment=True)
 
 @app.route('/delete/<filename>', methods=['POST'])
 def delete_file(filename):
-
-    filepath:str = os.path.join(UPLOAD_FOLDER, filename)
+    filename = secure_filename(filename)
+    if not filename:
+        return 'Invalid file name', 400
+    filepath = os.path.abspath(os.path.join(UPLOAD_FOLDER, filename))
+    upload_root = os.path.abspath(UPLOAD_FOLDER)
+    if os.path.commonpath([upload_root, filepath]) != upload_root:
+        return 'Invalid file path', 400
     try:
         os.remove(filepath)
     except Exception as e:
